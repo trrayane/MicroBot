@@ -1,44 +1,68 @@
 <p align="center">
-  <img src="docs/logo-full.jpg" alt="Micro Club" width="280">
+  <img src="./docs/banner.png" alt="MicroBot — l'assistant RAG du Micro Club" width="1000" />
 </p>
-
-<h1 align="center">MicroBot — Assistant RAG du MC Club</h1>
 
 <p align="center">
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.11%2B-blue.svg" alt="Python 3.11+"></a>
   <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-0.111%2B-009688.svg" alt="FastAPI"></a>
   <a href="https://www.trychroma.com/"><img src="https://img.shields.io/badge/Chroma-vector%20store-ff6b6b.svg" alt="Chroma"></a>
+  <a href="https://github.com/trrayane/MicroBot/stargazers"><img src="https://img.shields.io/github/stars/trrayane/MicroBot?style=flat" alt="stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License"></a>
 </p>
 
-**MicroBot** est un service de génération augmentée par la récupération (RAG) qui répond aux questions sur le MC Club (Micro Club — USTHB) **uniquement à partir de documents de confiance**, avec un contrôle d'accès fin. Il ingère un corpus mixte — PDF, DOCX, Markdown, texte brut, Excel/CSV, Google Sheets et pages web — l'indexe dans un index vectoriel local (Chroma) **et** un index lexical (BM25/SQLite FTS5), puis produit des réponses sourcées et étiquetées, filtrées par une politique de visibilité `public` / `members`.
-
-> **Tout tourne en local** : embeddings (modèle HuggingFace), index vectoriel, index BM25 et bases SQLite. Seul le LLM (Gemini ou OpenRouter) est appelé à l'extérieur. Aucun serveur Chroma séparé n'est nécessaire (mode *embedded*).
-
 ---
 
-## Table des matières
+## Pose ta question, obtiens la source
 
-1. [Fonctionnalités](#fonctiononalités)
-2. [Architecture](#architecture)
-3. [Démarrage rapide](#démarrage-rapide)
-4. [Authentification & rôles](#authentification--rôles)
-5. [API — référence complète](#api--référence-complète)
-6. [Web UI](#web-ui)
-7. [Pipeline RAG](#pipeline-rag)
-8. [Pipeline d'ingestion](#pipeline-dingestion)
-9. [Politique d'accès & visibilité](#politique-daccès--visibilité)
-10. [Persistance & stockage](#persistance--stockage)
-11. [Configuration (.env)](#configuration-env)
-12. [Scripts d'évaluation & d'exploitation](#scripts-évaluation--exploitation)
-13. [Tests](#tests)
-14. [Développement](#développement)
-15. [Limites connues & roadmap](#limites-connues--roadmap)
-16. [Licence](#licence)
+**MicroBot** répond aux questions sur le Micro Club (USTHB) **uniquement à partir de documents de confiance**. Chaque réponse cite ses sources, et quand le corpus ne contient pas la réponse, le bot le dit au lieu d'inventer.
 
----
+Fini les réponses au hasard. **Chaque phrase a sa source.**
 
-## Fonctionnalités
+### Pourquoi MicroBot
+
+- **Trilingue** : arabe, français, anglais — le bot répond dans la langue de la question.
+- **Recherche hybride** : vecteurs (Chroma + `multilingual-e5-base`) fusionnés avec BM25 par Reciprocal Rank Fusion, puis reranking cross-encoder.
+- **Réponses ancrées et citées** : citations `[1] [2]`, refus prédéfini sans appel LLM quand rien n'est trouvé.
+- **Contrôle d'accès réel** : documents `public` et `members` filtrés **dans chaque index**, jamais dans le prompt.
+- **Ingestion riche** : PDF, DOCX, Markdown, TXT, XLSX, CSV, Google Sheets et pages web, de façon incrémentale et asynchrone.
+- **Connexion Discord** : OAuth avec vérification d'appartenance au serveur et rôles admin.
+
+## Démarrage rapide
+
+### 1. Installe
+
+```bash
+git clone https://github.com/trrayane/MicroBot.git
+cd MicroBot
+python -m venv .venv
+.venv\Scripts\activate          # Windows  (source .venv/bin/activate sous macOS / Linux)
+pip install -e ".[dev]"
+```
+
+### 2. Configure
+
+```bash
+cp .env.example .env
+```
+
+Renseigne au minimum `GEMINI_API_KEY` **ou** `OPENROUTER_API_KEY`. En développement, les clés d'exemple (`dev-admin-key`, `dev-member-token`) suffisent.
+
+### 3. Lance
+
+```bash
+uvicorn mc_rag.main:app --reload
+```
+
+La Web UI s'ouvre sur `http://127.0.0.1:8000` et la doc OpenAPI sur `/docs`. Le modèle d'embedding (~440 Mo) se télécharge au premier démarrage.
+
+## L'avantage MicroBot
+
+1. **Tout en local** : embeddings, index vectoriel, index BM25 et bases SQLite tournent sur ta machine. Seul le LLM (Gemini ou OpenRouter) est appelé à l'extérieur.
+2. **Économe** : au plus 2 appels LLM par question, et 0 quand rien n'est trouvé.
+3. **Mesuré** : un harnais d'évaluation offline (Hit@k, MRR, nDCG, refus, étanchéité members) sans aucun appel LLM.
+
+<details>
+<summary><b>Fonctionnalités</b></summary>
 
 | Capacité | Détails |
 | --- | --- |
@@ -57,9 +81,10 @@
 | **Feedback & analytics** | Votes utile/pas utile couplés aux logs de requêtes ; questions récurrentes côté admin. |
 | **Harnais d'évaluation** | Métriques offline Hit@k / MRR / nDCG / refus / étanchéité members, **zéro appel LLM** (`scripts/evaluate*.py`). |
 
----
+</details>
 
-## Architecture
+<details>
+<summary><b>Architecture</b></summary>
 
 ```
                  ┌──────────────────────────────────────────────┐
@@ -138,9 +163,10 @@ scripts/                     # Évaluation, ingestion CLI, rebuild d'index, test
 tests/                       # unit / integration / security / api
 ```
 
----
+</details>
 
-## Démarrage rapide
+<details>
+<summary><b>Installation détaillée & Docker</b></summary>
 
 ### 1. Installation
 
@@ -203,9 +229,10 @@ Le `compose.yaml` :
 
 Chroma tourne **embedded** (client persistant in-process, pas de serveur séparé).
 
----
+</details>
 
-## Authentification & rôles
+<details>
+<summary><b>Authentification & rôles</b></summary>
 
 L'API accepte **trois mécanismes**, résolus dans cet ordre par `get_access()` (`api/dependencies.py`) :
 
@@ -241,9 +268,10 @@ Erreurs de callback : `/#error=access_denied`, `/#error=invalid_state`, `/#error
 
 `POST /api/v1/auth/login` avec `{"key": "<ADMIN_API_KEY>"}` → `{"ok": true}` ou 401. La UI stocke ensuite la clé dans `sessionStorage` et l'envoie en `X-Admin-Key`.
 
----
+</details>
 
-## API — référence complète
+<details>
+<summary><b>API — référence complète</b></summary>
 
 Toutes les routes sont préfixées par **`/api/v1`**. OpenAPI interactif : **`/docs`**.
 
@@ -361,9 +389,10 @@ curl -X POST http://127.0.0.1:8000/api/v1/feedback \
   -d '{"conversation_id": "c_…", "query_log_id": 42, "vote": "down"}'
 ```
 
----
+</details>
 
-## Web UI
+<details>
+<summary><b>Web UI</b></summary>
 
 SPA monofichier servie à la racine **`/`** (`src/mc_rag/static/index.html`, HTML/CSS/JS pur, sans build) :
 
@@ -379,9 +408,10 @@ SPA monofichier servie à la racine **`/`** (`src/mc_rag/static/index.html`, HTM
 
 Thème sombre/clair (toggle, persisté `localStorage.mc_theme`). L'UI reconnaît le token OAuth dans le fragment URL (`#token=…`).
 
----
+</details>
 
-## Pipeline RAG
+<details>
+<summary><b>Pipeline RAG</b></summary>
 
 ### Vue d'ensemble d'une requête `POST /chat`
 
@@ -445,9 +475,10 @@ Le LLM reçoit un prompt système qui lui impose : répondre **uniquement** depu
 - Aucune citation valide → top 3 en fallback. Déduplication par `doc_id`.
 - Refus prédéfinis dans les 3 langues, **déterministes et gratuits** (0 LLM).
 
----
+</details>
 
-## Pipeline d'ingestion
+<details>
+<summary><b>Pipeline d'ingestion</b></summary>
 
 ```
 Fichier / URL / Texte
@@ -499,9 +530,10 @@ Fichier / URL / Texte
 - Propriétaire enregistré (`storage/users.db` → champ `uploaded_by` de `GET /documents`).
 - Fix notable : `UserStore` utilise un `RLock` **réentrant** — un `Lock` simple auto-deadlockait le premier upload (la property `_connection` reprenait le lock déjà tenu).
 
----
+</details>
 
-## Politique d'accès & visibilité
+<details>
+<summary><b>Politique d'accès & visibilité</b></summary>
 
 Deux visibilités : **`public`** et **`members`**.
 
@@ -514,9 +546,10 @@ Deux visibilités : **`public`** et **`members`**.
 
 Ces règles sont couvertes par `tests/security/test_visibility_filtering.py` (fuite members = 0 exigée par les harnais d'éval).
 
----
+</details>
 
-## Persistance & stockage
+<details>
+<summary><b>Persistance & stockage</b></summary>
 
 Tout vit sous `./storage/` et `./data/` (bind-mountés en Docker) :
 
@@ -534,9 +567,10 @@ Les `query_logs` (normalisation NFKC+casefold+ponctuation → espaces) vivent da
 
 > `DATABASE_URL` (`mc_club.db`) existe dans la config (SQLAlchemy/Alembic sont des dépendances) mais la persistance réelle utilise le **`sqlite3` stdlib** dans les dépôts ci-dessus.
 
----
+</details>
 
-## Configuration (.env)
+<details>
+<summary><b>Configuration (.env)</b></summary>
 
 Voir [`.env.example`](.env.example) pour la liste exhaustive. Résumé des plus importantes :
 
@@ -606,9 +640,10 @@ Timeout 45 s ; OpenRouter : 2 tentatives max (réseau/5xx uniquement), **jamais 
 | `DISCORD_ADMIN_ROLE_IDS` | `""` | CSV de rôles admin. |
 | `DISCORD_ADMIN_USER_IDS` | `""` | CSV d'IDs toujours admin (sans bot). |
 
----
+</details>
 
-## Scripts d'évaluation & d'exploitation
+<details>
+<summary><b>Scripts d'évaluation & d'exploitation</b></summary>
 
 | Script | Rôle |
 | --- | --- |
@@ -621,9 +656,10 @@ Timeout 45 s ; OpenRouter : 2 tentatives max (réseau/5xx uniquement), **jamais 
 | `python scripts/test_50_questions.py` | Bout-en-bout 50 questions via `POST /chat` (ou `--quick` retrieval only). Scoring PASS/FAIL/WARN coloré. |
 | `python scripts/test_rag_pipeline.py` | Suite manuelle 6 étapes (chunking → grounding → hybrid → rerank → retrieval → pipeline complet). `--quick`, `--only <etape>`. |
 
----
+</details>
 
-## Tests
+<details>
+<summary><b>Tests</b></summary>
 
 ```bash
 pytest                          # toute la suite (~100+ tests)
@@ -643,9 +679,10 @@ pytest --cov=mc_rag             # couverture
 
 Config : `asyncio_mode = "auto"`, `pythonpath = ["src"]` (pyproject.toml).
 
----
+</details>
 
-## Développement
+<details>
+<summary><b>Développement</b></summary>
 
 ```bash
 ruff check .                    # lint (line-length 100, règles E,F,I,UP,B)
@@ -661,9 +698,10 @@ Points d'architecture utiles au contributeur :
 - Routeur API : ajouter une route = créer le fichier dans `api/routes/` + l'inclure dans `api/router.py`.
 - Les stubs `document_service.py`, `feedback_service.py`, `database.py`, `document_repository.py` sont des marqueurs d'intention — la logique vit dans les services/routes listés plus haut.
 
----
+</details>
 
-## Limites connues & roadmap
+<details>
+<summary><b>Limites connues & roadmap</b></summary>
 
 ### Limites actuelles (documentées dans `EDGE_CASES.md`)
 
@@ -688,11 +726,7 @@ Points d'architecture utiles au contributeur :
 - [ ] Conscience temporelle (dates de documents, pondération de récence)
 - [ ] OCR pour PDF scannés
 
----
-
-## Licence
-
-MIT — voir [LICENSE](LICENSE).
+</details>
 
 ---
 
@@ -700,5 +734,7 @@ MIT — voir [LICENSE](LICENSE).
   <img src="docs/logo-icon.jpg" alt="Micro Club" width="64">
 </p>
 
-<p align="center">Conçu pour <b>Micro Club (MC)</b> — Université des Sciences et de la Technologie Houari Boumediene.<br>
-Design system UI : <a href="https://mcoli-ui.microclub.info/">mcoli-ui</a> (thème Primary, tokens appliqués en HTML/CSS/JS pur).</p>
+<p align="center">
+  Conçu pour <b>Micro Club (MC)</b> — Université des Sciences et de la Technologie Houari Boumediene<br>
+  Design system UI : <a href="https://mcoli-ui.microclub.info/">mcoli-ui</a> · Licence <a href="LICENSE">MIT</a>
+</p>
